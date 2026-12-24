@@ -7,7 +7,7 @@
 - 在 ComfyUI **设置菜单**中选择启动默认工作流：
   - **空白工作流**：启动时打开一张没有任何节点的空白画布
   - **用户工作流**：从已保存的工作流中选择，也可导入本地任意 `.json` 工作流文件
-- 选择后立即应用到当前画布，重启或刷新页面后同样生效
+- 选择后重启或刷新页面即可默认打开所选工作流（由 ComfyUI 依据 `default_workflow.json` 原生加载，不额外新建标签页）
 - **防更新覆盖**：ComfyUI 更新会重置根目录的 `default_workflow.json`，本插件会在每次启动时自动检测并刷回你选择的默认工作流
 - 纯前端 + 轻量后端 API，无需额外 Python 依赖
 
@@ -34,7 +34,7 @@ ComfyUI 桌面版的实际路径通常为 `D:\ComfyUI\ComfyUI\custom_nodes\`（�
 3. 在下拉框中选择：
    - **空白工作流**：直接生效
    - **用户工作流**：从下拉列表选择已保存的工作流（显示文件名），或点 **「导入 JSON」** 选择本地工作流文件
-4. 选择后立即切换当前画布，重启后依然默认打开所选工作流
+4. 重启或刷新 ComfyUI 后即默认打开所选工作流
 
 ## 实现原理
 
@@ -42,7 +42,7 @@ ComfyUI 后端自带 `GET /default_workflow` 路由，返回根目录下的 `def
 
 1. **配置保存在 `user/` 目录**：配置与期望工作流内容缓存于 `user/startup_workflow_config.json`、`user/startup_workflow_cache.json`，ComfyUI 更新不会覆盖 `user/`。
 2. **启动自动刷回**：ComfyUI 启动时先导入 `custom_nodes`，之后才注册路由并等待浏览器请求 `/default_workflow`。插件在导入阶段即对比 `default_workflow.json` 与期望内容，不一致则立即原子写回；读取配置时也会兜底校验。
-3. **前端主动加载**：前端扩展在启动时通过插件 API 直接加载所选工作流，覆盖浏览器保存的上次会话状态，即使 `default_workflow.json` 被覆盖，仍能按你的选择打开。
+3. **不重复新建标签页**：前端扩展不在启动时调用 `loadGraphData`，启动工作流完全由 ComfyUI 依据 `default_workflow.json` 原生加载，避免重复打开起始工作流标签页。
 4. **首次修改前自动备份**：原文件备份为 `default_workflow.json.startup-workflow.bak`。
 
 ### 提供的 API

@@ -73,37 +73,6 @@ function showToast(message, isError = false) {
   }, 3500);
 }
 
-async function waitForGraphReady(timeoutMs = 6000) {
-  const start = Date.now();
-  while (Date.now() - start < timeoutMs) {
-    if (app.rootGraph && app.canvas && app.isGraphReady !== false) return true;
-    await new Promise((resolve) => setTimeout(resolve, 60));
-  }
-  return false;
-}
-
-async function loadStartupGraph(graph, workflowName) {
-  if (!graph) return false;
-  const ready = await waitForGraphReady();
-  if (!ready) {
-    console.warn("[StartupWorkflow] graph was not ready in time");
-    return false;
-  }
-  // 清理旧版 ComfyUI 保存在 localStorage 的上次工作流，避免覆盖启动工作流
-  try {
-    localStorage.removeItem("ComfyUI:Workflow");
-  } catch (e) {
-    // 忽略隐私模式下的存储异常
-  }
-  try {
-    await app.loadGraphData(graph, true, true, workflowName || null);
-    return true;
-  } catch (e) {
-    console.error("[StartupWorkflow] failed to load startup graph", e);
-    return false;
-  }
-}
-
 function makeButton(label, onClick) {
   const btn = document.createElement("button");
   btn.type = "button";
@@ -252,12 +221,12 @@ async function handleSettingChange(value) {
       choice.mode === "workflow"
         ? { mode: "workflow", workflow: choice.workflow }
         : { mode: "blank" };
-    const result = await apiPost("/config", payload);
-    await loadStartupGraph(result.graph, choice.workflow || null);
+    await apiPost("/config", payload);
     showToast(
-      choice.mode === "blank"
+      (choice.mode === "blank"
         ? "启动默认工作流已设为：空白工作流"
-        : "启动默认工作流已设为：" + shortName(choice.workflow)
+        : "启动默认工作流已设为：" + shortName(choice.workflow)) +
+        "，重启或刷新后生效"
     );
   } catch (e) {
     showToast("保存失败：" + e.message, true);
@@ -267,14 +236,13 @@ async function handleSettingChange(value) {
 app.registerExtension({
   name: "ComfyUI.StartupWorkflow",
   async setup() {
-    // 启动时按已保存配置加载默认工作流
+    // 仅检测默认工作流是否被 ComfyUI 更新覆盖并已自动刷回；
+    // 启动时的工作流由 ComfyUI 自身依据 default_workflow.json 加载，
+    // 插件不再主动 loadGraphData，避免重复打开起始工作流标签页。
     try {
       const status = await apiGet("/config");
-      if (status.mode && status.graph) {
-        await loadStartupGraph(status.graph, status.workflow || null);
-        if (status.restored) {
-          showToast("检测到默认工作流被 ComfyUI 更新覆盖，已自动恢复");
-        }
+      if (status.restored) {
+        showToast("检测到默认工作流被 ComfyUI 更新覆盖，已自动恢复");
       }
     } catch (e) {
       console.warn("[StartupWorkflow] cannot load startup config", e);
@@ -287,7 +255,7 @@ app.registerExtension({
         id: SETTING_ID,
         name: "启动默认工作流",
         tooltip:
-          "选择 ComfyUI 启动时默认打开的工作流：空白工作流或用户工作流。选择后立即应用；ComfyUI 更新覆盖默认工作流时会自动刷回。",
+          "选择 ComfyUI 启动时默认打开的工作流：空白工作流或用户工作流。重启或刷新后生效；ComfyUI 更新覆盖默认工作流时会自动刷回。",
         type: renderStartupWorkflowSetting,
         defaultValue: "blank",
         category: CATEGORY,
